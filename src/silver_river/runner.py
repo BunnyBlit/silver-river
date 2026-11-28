@@ -17,7 +17,7 @@ def run_benchmark(settings:BenchSettings):
     rows, timing, aborted, aborted_msg = _run_and_collect(settings, run_id)
     meta = BenchmarkMetadata.from_settings_and_rows(settings, rows, timing, aborted, aborted_msg, run_id)
     result = BenchmarkResult(
-        schema_version=1,
+        schema_version=2,
         manifest=BenchmarkManifest.from_file(settings.manifest_path, settings.agd_commit, settings.emulated),
         metadata=meta,
         samples=rows

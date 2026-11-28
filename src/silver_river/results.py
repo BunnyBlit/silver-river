@@ -10,7 +10,9 @@ from typing import Callable, get_args
 
 from silver_river.settings import BenchSettings
 
-FAIL_THRESHOLD = 0.1
+# these are percentages
+RENDER_FAIL_THRESHOLD = 1
+OUTPUT_FAIL_THRESHOLD = 1
 
 def read_cpu_quota() -> float | None:
     """Effective CPU core limit from the cgroup, or None if unlimited/unreadable.
@@ -120,7 +122,9 @@ class BenchmarkMetadata(BaseModel):
     # these results are run-level, so they don't need to be recomputed on the analysis side
     output_skipped_pct: float | None
     render_dropped_pct: float | None
-    threshold_pct: float
+    render_threshold_pct: float
+    output_threshold_pct: float
+    failed_checks: list[str] = []
     outcome: str
     aborted_reason: str | None = None
 
@@ -129,20 +133,7 @@ class BenchmarkMetadata(BaseModel):
         skipped_pct = calc_output_drop_pct(rows)
         render_drop_pct = calc_render_drop_pct(rows)
 
-        # outcome is annoying to figure out:
-        # aborted if aborted then
-        # no_data if none
-        # pass if skipped_pct <= FAIL_THRESHOLD else
-        # fail
-        outcome=""
-        if aborted:
-            outcome="aborted"
-        elif skipped_pct is None:
-            outcome="no_data"
-        elif skipped_pct <= FAIL_THRESHOLD:
-            outcome="pass"
-        else:
-            outcome="fail"
+        outcome, failed_checks = derive_outcome(skipped_pct, render_drop_pct, aborted)
 
         return BenchmarkMetadata(
             run_id=run_id,
@@ -158,7 +149,9 @@ class BenchmarkMetadata(BaseModel):
             ended_at=timing["end"], #TODO
             output_skipped_pct=skipped_pct,
             render_dropped_pct=render_drop_pct,
-            threshold_pct=FAIL_THRESHOLD,
+            output_threshold_pct=OUTPUT_FAIL_THRESHOLD,
+            render_threshold_pct=RENDER_FAIL_THRESHOLD,
+            failed_checks=failed_checks,
             outcome=outcome,
             aborted_reason=aborted_message
         )
@@ -187,6 +180,22 @@ def _drop_pct(rows:list[BenchmarkSample], skipped:Callable, total:Callable) -> f
     if frames <= 0:
         return None
     return max(skipped_rows[-1] - skipped_rows[0], 0.0) / frames * 100
+
+def derive_outcome(output_pct: float | None, render_pct: float | None, aborted: bool) -> tuple[str, list[str]]:
+    """Given the output percentage and the render percentage and if the run was aborted,
+        figure out if it needs a pass/fail label"""
+    
+    if aborted:
+        return "aborted", []
+    elif output_pct is None:
+        return "no_data", []
+    elif render_pct is None:
+        return "no_data", []
+    
+    failed = []
+    if output_pct > OUTPUT_FAIL_THRESHOLD: failed.append("output")
+    if render_pct > RENDER_FAIL_THRESHOLD: failed.append("render")
+    return ("fail" if failed else "pass"), failed
 
 def calc_output_drop_pct(rows) -> float | None:
     """Calculate the drop rate for samples"""
@@ -234,17 +243,19 @@ def summarize(result: BenchmarkResult) -> None:
     if meta.render_dropped_pct is None:
         print(f"Render frames skipped during run: N/A")
     else:
-        print(f"Render frames skipped during run: {meta.render_dropped_pct:.2f}%")
+        print(f"Render frames skipped during run: {meta.render_dropped_pct:.2f}% (>{meta.render_threshold_pct:.2f}%)")
     
     if meta.output_skipped_pct is None:
         print(f"Output (encode) frames skipped during run: N/A")
     else:
-        print(f"Output (encode) frames skipped during run: {meta.output_skipped_pct:.2f}%")
-    
-    print(f"Outcome: {meta.outcome.upper()} (fail above {meta.threshold_pct:.2f}%)")
+        print(f"Output (encode) frames skipped during run: {meta.output_skipped_pct:.2f}% (>{meta.output_threshold_pct:.2f}%)")
+    print(f"Outcome: {meta.outcome.upper()}")
     if meta.outcome == "fail":
-        print("  ^ This is the number that decides pass/fail. Encode drops are what")
-        print("    viewers actually see as stutter. >0.1% sustained = this config fails.")
+        if "render" in meta.failed_checks:
+            print("OBS couldn't composite frames in time; the encoder repeated frames so viewers see a lower frame rate")
+        if "output" in meta.failed_checks:
+            print("Encode drops are what the viewers see as stutter")
+        
     if meta.aborted_reason:
         print(f"  Aborted: {meta.aborted_reason}")
 
