@@ -1,6 +1,6 @@
 from pydantic import model_validator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Literal
+from typing import Literal, Mapping
 from pathlib import Path
 import os
 
@@ -76,9 +76,9 @@ class BenchSettings(BaseSettings):
             raise ValueError(f"interval {self.interval} must be less than duration {self.duration}")
         return self
     
-def load_settings() -> BenchSettings:
+def load_settings(env:Mapping[str, str]=os.environ) -> BenchSettings:
     known = set(f"SR_{name.upper()}" for name in BenchSettings.model_fields) - {"SR_GODOT_ENV"}
-    unknown = set(k for k in os.environ if k.startswith("SR_") and k not in known)
+    unknown = set(k for k in env if k.startswith("SR_") and k not in known)
     if unknown:
         raise ValueError(f"unknown settings: {sorted(unknown)}")
 
