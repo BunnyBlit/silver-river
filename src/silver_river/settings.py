@@ -86,5 +86,5 @@ def load_settings(env:Mapping[str, str]=os.environ) -> BenchSettings:
 
     fields = {k.removeprefix("SR_").lower(): v for k, v in env.items() if k.startswith("SR_")}
     brawler_settings = {k: v for k, v in env.items() if k.startswith("BRAWLER_")}
-    return BenchSettings(**fields, godot_env=brawler_settings)
+    return BenchSettings.model_validate({**fields, "godot_env": brawler_settings})
 
