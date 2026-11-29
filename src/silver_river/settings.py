@@ -1,5 +1,4 @@
-from pydantic import model_validator, Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator, Field, SecretStr
 from typing import Literal, Mapping
 from pathlib import Path
 import os
@@ -7,9 +6,10 @@ import os
 # can't express fly's dedicated tier, AWS/GCP on-demand only
 MEASURE_PROVIDERS = frozenset(["hetzner", "digitalocean", "fly", "aws", "gcp", "runpod-secure", "lambda"])
 
-class BenchSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SR_", extra="forbid",
-        hide_input_in_errors=True)
+class BenchSettings(BaseModel):
+    """Settings for one benchmark run. Built only by load_settings(), never directly
+    from the environment, so the container and the suite's preflight validate alike."""
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     label:str = Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")
     role: Literal["debug", "measure"]
     agd_commit: str = Field(pattern=r"^[0-9a-f]{7,40}(-dirty)?$")
@@ -77,11 +77,14 @@ class BenchSettings(BaseSettings):
         return self
     
 def load_settings(env:Mapping[str, str]=os.environ) -> BenchSettings:
+    """Build settings from `env` alone: SR_<FIELD> sets <field>, and every BRAWLER_* var
+    is collected into godot_env for Godot. Defaults to the process environment."""
     known = set(f"SR_{name.upper()}" for name in BenchSettings.model_fields) - {"SR_GODOT_ENV"}
     unknown = set(k for k in env if k.startswith("SR_") and k not in known)
     if unknown:
         raise ValueError(f"unknown settings: {sorted(unknown)}")
 
-    brawler_settings = {k: v for k, v in os.environ.items() if k.startswith("BRAWLER_")}
-    return BenchSettings(godot_env=brawler_settings)  # pyright: ignore[reportCallIssue]  -- fields come from the environment
+    fields = {k.removeprefix("SR_").lower(): v for k, v in env.items() if k.startswith("SR_")}
+    brawler_settings = {k: v for k, v in env.items() if k.startswith("BRAWLER_")}
+    return BenchSettings(**fields, godot_env=brawler_settings)
 
