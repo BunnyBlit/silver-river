@@ -1,0 +1,5 @@
+kind = "digitalocean"
+size = "s-4vcpu-8gb"
+region = "sfo2"
+image = "ubuntu-24-04-x64"
+ssh_key = "~/.ssh/digital_ocean_ed25519"
