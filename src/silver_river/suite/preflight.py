@@ -1,33 +1,14 @@
-""" Run a suite of benchmarks for AGD streaming"""
-import argparse
 from pathlib import Path
-import subprocess
-from pydantic import BaseModel, ValidationError, field_validator, ConfigDict
-from typing import Literal
-import tomllib
 import shutil
+import subprocess
+import tomllib
 from dotenv import dotenv_values
-import sys
+from pydantic import BaseModel, ValidationError
 from silver_river.settings import BenchSettings, load_settings
-ROOT = Path(__file__).resolve().parents[2]
+from silver_river.suite.deploy import DigitalOceanDeploy
+
 
 WORKLOAD_FIELDS = ("godot_env", "duration", "interval", "fps", "width", "height", "godot_rendering_driver", "godot_warmup", "obs_warmup")
-
-class DigitalOceanDeploy(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    kind: Literal["digitalocean"]
-    size: str
-    region: str
-    image: str
-    ssh_key: Path
-
-    @field_validator('ssh_key', mode='after')
-    @classmethod
-    def key_exists(cls, path:Path) -> Path:
-        result = path.expanduser()
-        if not result.exists():
-            raise ValueError(f"ssh key not found: {result}")
-        return result
 
 class PlannedRun(BaseModel):
     name: str
@@ -45,17 +26,15 @@ class PreflightError(Exception):
         self.errors=errors
         self.warnings=warnings or []
 
-def plan_target(name: str, agd_commit: str, harness_commit: str) -> PlannedRun:
-    deploy = load_deploy(name)
-    if not (ROOT / "targets" / "shared.env").exists():
-        raise FileNotFoundError(ROOT / "targets" / "shared.env")
-    env_values = dotenv_values(ROOT / "targets" / "shared.env") or {}
-    if not (ROOT / "targets" / f"{name}.env").exists():
-        raise FileNotFoundError(ROOT / "targets" / f"{name}.env")
+def plan_target(root_dir: Path, name: str, agd_commit: str, harness_commit: str) -> PlannedRun:
+    deploy = load_deploy(root_dir, name)
+    if not (root_dir / "targets" / "shared.env").exists():
+        raise FileNotFoundError(root_dir / "targets" / "shared.env")
+    env_values = dotenv_values(root_dir / "targets" / "shared.env") or {}
+    if not (root_dir / "targets" / f"{name}.env").exists():
+        raise FileNotFoundError(root_dir / "targets" / f"{name}.env")
 
-    env_values.update(**dotenv_values(ROOT / "targets" / f"{name}.env"))
-    if not env_values:
-        raise RuntimeError(f"Unable to get an environment at targets/{name}")
+    env_values.update(**dotenv_values(root_dir / "targets" / f"{name}.env"))
     
     clean_values: dict[str, str] = {}
     for key, value in env_values.items():
@@ -77,11 +56,11 @@ def plan_target(name: str, agd_commit: str, harness_commit: str) -> PlannedRun:
         harness_commit=harness_commit
     )
 
-def load_deploy(name: str) -> DigitalOceanDeploy:
-    with open(ROOT / "targets" / f"{name}.toml", "rb") as f:
+def load_deploy(root_dir: Path, name: str) -> DigitalOceanDeploy:
+    with open(root_dir / "targets" / f"{name}.toml", "rb") as f:
         return DigitalOceanDeploy.model_validate(tomllib.load(f))
 
-def preflight(names: list[str]) -> tuple[list[PlannedRun], list[str]]:
+def preflight(root_dir: Path, names: list[str]) -> tuple[list[PlannedRun], list[str]]:
     warnings = []
     errors = []
 
@@ -91,13 +70,13 @@ def preflight(names: list[str]) -> tuple[list[PlannedRun], list[str]]:
        raise PreflightError([f"missing {tool}, please install" for tool in missing_tools])
     
     # test for local .env
-    agd_repo_env = dotenv_values(ROOT / ".env").get("AGD_REPO")
+    agd_repo_env = dotenv_values(root_dir / ".env").get("AGD_REPO")
     if not agd_repo_env:
         raise PreflightError(["missing AGD repo path, set AGD_REPO in .env"])
 
     # get both commits, test that nothing is dirty
     try:
-        harness_dirty = git_dirty(ROOT, ":!scripts/suite")
+        harness_dirty = git_dirty(root_dir, ":!src/silver_river/suite")
         if harness_dirty:
             errors.append("Harness git repo is dirty -- commit everything you want to run or it won't be on the remote box")
         
@@ -106,7 +85,7 @@ def preflight(names: list[str]) -> tuple[list[PlannedRun], list[str]]:
         if agd_dirty:
             warnings.append(f"Brawler AGD repo is dirty -- might have differences between local and remote boxes")
         
-        harness_commit = git_head(ROOT)
+        harness_commit = git_head(root_dir)
         agd_commit = git_head(agd_repo_path)
     except subprocess.CalledProcessError as e:
         raise PreflightError([e.stderr]) from e
@@ -115,14 +94,14 @@ def preflight(names: list[str]) -> tuple[list[PlannedRun], list[str]]:
     plans:list[PlannedRun] = []
     for target in names:
         try:
-            plans.append(plan_target(target, agd_commit, harness_commit))
+            plans.append(plan_target(root_dir, target, agd_commit, harness_commit))
         except (ValidationError, ValueError, OSError, tomllib.TOMLDecodeError) as e:
             errors.append(f"{target}: {e}")
     
     # across target validation
     if len(plans) > 1:
         if len([plan.settings.label for plan in plans]) != len(set([plan.settings.label for plan in plans])):
-            errors.append(f"not all target labels are unique: {[plan.name for plan in plans]}")
+            errors.append(f"not all target labels are unique: {[plan.settings.label for plan in plans]}")
         
         cross_target_problems = []
         first = plans[0]
@@ -158,44 +137,3 @@ def git_dirty(repo:Path, *exclude: str) -> bool:
 def run(cmd: list[str]) -> str:
     process = subprocess.run(cmd, check=True, text=True, capture_output=True)
     return process.stdout.strip()
-
-def cmd_check(args) -> None:
-    try:
-        plans, warnings = preflight(args.targets)
-        print("targets:")
-        for plan in plans:
-            print(f"{plan.name}")
-            print(f"\t{plan.settings.label}")
-            print(f"\t{plan.settings.role}")
-            print(f"\t{plan.deploy.size}")
-            print(f"\t{plan.settings.duration}") 
-
-        if warnings:
-            print("Warning!")
-            for warning in warnings:
-                print(f"{warning}")
-    except PreflightError as e:
-        print("Errors found:")
-        for error in e.errors:
-            print(f"{error}")
-        if e.warnings:
-            print("Warning!")
-            for warning in e.warnings:
-                print(f"{warning}")
-        sys.exit(2)
-
-def build_cli() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Script for running a Brawler AGD streaming benchmark suite")
-    command = p.add_subparsers(dest="command", required=True, help="subcommands")
-    check = command.add_parser("check", help="validate a set of targets")
-    check.add_argument("targets", nargs="+", help="targets to validate (names of files in targets/)")
-    check.set_defaults(func=cmd_check)
-    return p
-
-def main() -> None:
-    cli = build_cli()
-    args = cli.parse_args()
-    args.func(args)
-
-if __name__ == "__main__":
-    main()
