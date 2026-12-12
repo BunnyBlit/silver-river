@@ -2,6 +2,7 @@
 import argparse
 import sys
 from silver_river.suite.preflight import PreflightError, preflight
+from silver_river.suite.smoke import smoke
 from pathlib import Path
 
 def cmd_check(args) -> None:
@@ -30,7 +31,11 @@ def cmd_check(args) -> None:
         sys.exit(2)
 
 def cmd_smoke(args) -> None:
-    ...
+    try:
+        smoke(args.root, args.targets)
+    except Exception as e:
+        print(f"{type(e).__name__}: {e}")
+        sys.exit(2)
 
 def build_cli() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Script for running a Brawler AGD streaming benchmark suite")
@@ -40,10 +45,10 @@ def build_cli() -> argparse.ArgumentParser:
     check.add_argument("targets", nargs="+", help="targets to validate (names of files in targets/)")
     check.set_defaults(func=cmd_check)
 
-    smoke = command.add_parser("smoke", help="run a smoke test on a set of target")
-    smoke.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
-    smoke.add_argument("targets", nargs="+", help="targets to smoke test (names of files in targets/)")
-    smoke.set_defaults(func=cmd_smoke)
+    run_smoke = command.add_parser("smoke", help="run a smoke test on a set of target")
+    run_smoke.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
+    run_smoke.add_argument("targets", nargs="+", help="targets to smoke test (names of files in targets/)")
+    run_smoke.set_defaults(func=cmd_smoke)
 
     return p
 
