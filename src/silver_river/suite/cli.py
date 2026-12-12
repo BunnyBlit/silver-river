@@ -29,6 +29,9 @@ def cmd_check(args) -> None:
                 print(f"{warning}")
         sys.exit(2)
 
+def cmd_smoke(args) -> None:
+    ...
+
 def build_cli() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Script for running a Brawler AGD streaming benchmark suite")
     command = p.add_subparsers(dest="command", required=True, help="subcommands")
@@ -36,6 +39,12 @@ def build_cli() -> argparse.ArgumentParser:
     check.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
     check.add_argument("targets", nargs="+", help="targets to validate (names of files in targets/)")
     check.set_defaults(func=cmd_check)
+
+    smoke = command.add_parser("smoke", help="run a smoke test on a set of target")
+    smoke.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
+    smoke.add_argument("targets", nargs="+", help="targets to smoke test (names of files in targets/)")
+    smoke.set_defaults(func=cmd_smoke)
+
     return p
 
 def main() -> None:
