@@ -31,7 +31,7 @@ def smoke(root: Path, targets: list[str]) -> None:
 
             # remote commands
             print("piping...", flush=True)
-            box.pipe_from(["echo", EXPECTED], "cat > /tmp/hello")
+            box.pipe_from(["printf", "%s", EXPECTED], "cat > /tmp/hello")
             remote_text = box.ssh("cat /tmp/hello")
 
             # sync to get local text
@@ -41,22 +41,31 @@ def smoke(root: Path, targets: list[str]) -> None:
                 print("Done! Sync check", flush=True)
                 with open(Path(tmp) / "hello", "r") as f:
                     local_text = f.read()
-                    print(f"remote: {remote_text}", flush=True)
-                    print(f"local: {local_text}", flush=True)
-                    cmp_result = remote_text == EXPECTED and local_text == EXPECTED
-                    print(f"same? {cmp_result}", flush=True)
-                    if not cmp_result: raise RuntimeError("Text was not the same across local and the box")
+                print(f"remote: {remote_text}", flush=True)
+                print(f"local: {local_text}", flush=True)
+                cmp_result = remote_text == EXPECTED and local_text == EXPECTED
+                print(f"same? {cmp_result}", flush=True)
+                if not cmp_result: raise RuntimeError(f"Text was not the same across local and the box\nlocal:{repr(local_text)}\nremote:{repr(remote_text)}")
         finally:
             destroyed_ids = []
-            if droplet and droplet.id: 
-                destroy_droplet(droplet.id)
-                destroyed_ids.append(droplet.id)
+            if droplet:
+                try:
+                    destroy_droplet(droplet.id)
+                    destroyed_ids.append(droplet.id)
+                except DoctlError as e:
+                    print(f"{droplet.name} {droplet.id} failed to be torn down", flush=True)
+                    print(f"{e}", flush=True)
             try:
-                for d in list_tagged(suite_tag):
-                    if d.id not in destroyed_ids:
+                tagged_droplets = list_tagged(suite_tag)
+            except DoctlError as e:
+                print(f"unable to get a droplet list for {suite_tag}", flush=True)
+                print(f"{e}", flush=True)
+            for d in tagged_droplets:
+                if d.id not in destroyed_ids:
+                    try:
                         destroy_droplet(d.id)
                         destroyed_ids.append(d.id)
-            except DoctlError as e:
-                print(f"{d.name} {d.id} failed to be torn down", flush=True)
-                print(f"{e}", flush=True)
+                    except DoctlError as e:
+                        print(f"{d.name} {d.id} failed to be torn down", flush=True)
+                        print(f"{e}", flush=True)
         print("----------", flush=True)
