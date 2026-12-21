@@ -1,15 +1,15 @@
 
-from datetime import UTC, datetime
 from pathlib import Path
 import tempfile
 from silver_river.suite.box import Box
 from silver_river.suite.digitalocean import DoctlError, create_droplet, destroy_droplet, list_tagged
 from silver_river.suite.preflight import load_deploy
+from silver_river.suite.state import new_suite_id
 
 EXPECTED = "hello from the laptop\n"
 
 def smoke(root: Path, targets: list[str]) -> None:
-    suite_id = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    suite_id = new_suite_id()
     suite_tag = f"sr-{suite_id}"
     for target in targets:
         name = f"sr-{target}-{suite_id}"
@@ -55,6 +55,7 @@ def smoke(root: Path, targets: list[str]) -> None:
                 except DoctlError as e:
                     print(f"{droplet.name} {droplet.id} failed to be torn down", flush=True)
                     print(f"{e}", flush=True)
+            tagged_droplets = []
             try:
                 tagged_droplets = list_tagged(suite_tag)
             except DoctlError as e:
