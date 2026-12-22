@@ -2,7 +2,7 @@
 from pathlib import Path
 import tempfile
 from silver_river.suite.box import Box
-from silver_river.suite.digitalocean import DoctlError, create_droplet, destroy_droplet, list_tagged
+from silver_river.suite.digitalocean import DoctlError, create_droplet, destroy_all, list_tagged
 from silver_river.suite.preflight import load_deploy
 from silver_river.suite.state import new_suite_id
 
@@ -47,26 +47,18 @@ def smoke(root: Path, targets: list[str]) -> None:
                 print(f"same? {cmp_result}", flush=True)
                 if not cmp_result: raise RuntimeError(f"Text was not the same across local and the box\nlocal:{repr(local_text)}\nremote:{repr(remote_text)}")
         finally:
-            destroyed_ids = []
-            if droplet:
-                try:
-                    destroy_droplet(droplet.id)
-                    destroyed_ids.append(droplet.id)
-                except DoctlError as e:
-                    print(f"{droplet.name} {droplet.id} failed to be torn down", flush=True)
-                    print(f"{e}", flush=True)
-            tagged_droplets = []
+            tagged = []
             try:
-                tagged_droplets = list_tagged(suite_tag)
+                tagged = list_tagged(suite_tag)
             except DoctlError as e:
                 print(f"unable to get a droplet list for {suite_tag}", flush=True)
                 print(f"{e}", flush=True)
-            for d in tagged_droplets:
-                if d.id not in destroyed_ids:
-                    try:
-                        destroy_droplet(d.id)
-                        destroyed_ids.append(d.id)
-                    except DoctlError as e:
-                        print(f"{d.name} {d.id} failed to be torn down", flush=True)
-                        print(f"{e}", flush=True)
-        print("----------", flush=True)
+            ids = {d.id for d in tagged}
+            pending = tagged + ([droplet] if droplet and droplet.id not in ids else [])
+            failed = destroy_all(pending)
+            if failed:
+                 print(f"Was unable to completely destroy {", ".join([str(d.id) for d in failed])}")
+                 print(f"use the digital ocean console to completely remove them")
+           
+            print("----------", flush=True)
+        

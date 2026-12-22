@@ -44,10 +44,14 @@ def key_fingerprint(key:Path) -> str:
     return process.stdout.split()[1].removeprefix("MD5:")
 
 def create_droplet(name: str, deploy:DigitalOceanDeploy, tags: list[str]) -> Droplet:
-    """Create a new droplet! The caller should name it 
-        sr-<target>-<suite_id>
-        callers should also always include "silver-river" in tags, so we never make orphaned droplets
+    """Create a new droplet!
+    args:
+        name (str) -- name of the droplet. By convention, this should be "sr-<target>-<suite_id>"
+        deploy (DigitalOceanDeploy) -- deployment information
+        tags (list[str]) -- list of tags to give the droplet. by convention, this should contain "silver-river"
     """
+    # TODO: add warnings for missing silver-river in tags, or if the name doesn't follow convention
+
     result = _doctl_json([
         "compute", "droplet", "create", name, 
         "--size", deploy.size, 
@@ -75,3 +79,18 @@ def list_tagged(tag:str) -> list[Droplet]:
         Droplet.from_doctl(result)
         for result in _doctl_json(["compute", "droplet", "list", "--tag-name", f"{tag}"])
     ]
+
+def destroy_all(droplets: list[Droplet]) -> list[Droplet]:
+    """Destroy each. Returns the ones that failed."""
+    failed=[]
+    for droplet in droplets:
+        try:
+            destroy_droplet(droplet.id)
+        except DoctlError as e:
+            print(f"{droplet.name} {droplet.id} failed to be torn down", flush=True)
+            print(f"{e}", flush=True)
+            failed.append(droplet)
+        
+    return failed
+        
+

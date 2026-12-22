@@ -1,6 +1,7 @@
 """ Run a suite of benchmarks for AGD streaming"""
 import argparse
 import sys
+from silver_river.suite.cleanup import cleanup
 from silver_river.suite.preflight import PreflightError, preflight
 from silver_river.suite.smoke import smoke
 from pathlib import Path
@@ -37,6 +38,14 @@ def cmd_smoke(args) -> None:
         print(f"{type(e).__name__}: {e}")
         sys.exit(2)
 
+def cmd_cleanup(args) -> None:
+    try:
+        result = cleanup(args.root, args.suite_id, args.all, args.yes)
+    except Exception as e:
+        print(f"{type(e).__name__}: {e}")
+        sys.exit(2)
+    sys.exit(result)
+
 def build_cli() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Script for running a Brawler AGD streaming benchmark suite")
     command = p.add_subparsers(dest="command", required=True, help="subcommands")
@@ -49,6 +58,13 @@ def build_cli() -> argparse.ArgumentParser:
     run_smoke.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
     run_smoke.add_argument("targets", nargs="+", help="targets to smoke test (names of files in targets/)")
     run_smoke.set_defaults(func=cmd_smoke)
+
+    run_cleanup = command.add_parser("cleanup", help="teardown remote machines")
+    run_cleanup.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
+    run_cleanup.add_argument("--all", action="store_true", help="destroy all droplets that are currently live")
+    run_cleanup.add_argument("--yes", action="store_true", help="automatically agree to all prompts")
+    run_cleanup.add_argument("suite_id", nargs="?", help="teardown a suite by the given id")
+    run_cleanup.set_defaults(func=cmd_cleanup)
 
     return p
 

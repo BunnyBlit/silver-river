@@ -14,6 +14,7 @@ class PlannedRun(BaseModel):
     name: str
     deploy: DigitalOceanDeploy
     settings: BenchSettings
+    agd_repo: Path
     agd_commit: str
     harness_commit: str
 
@@ -26,7 +27,7 @@ class PreflightError(Exception):
         self.errors=errors
         self.warnings=warnings or []
 
-def plan_target(root_dir: Path, name: str, agd_commit: str, harness_commit: str) -> PlannedRun:
+def plan_target(root_dir: Path, name: str, agd_repo: Path, agd_commit: str, harness_commit: str) -> PlannedRun:
     deploy = load_deploy(root_dir, name)
     if not (root_dir / "targets" / "shared.env").exists():
         raise FileNotFoundError(root_dir / "targets" / "shared.env")
@@ -52,6 +53,7 @@ def plan_target(root_dir: Path, name: str, agd_commit: str, harness_commit: str)
         name=name,
         deploy=deploy,
         settings=settings,
+        agd_repo=agd_repo,
         agd_commit=agd_commit,
         harness_commit=harness_commit
     )
@@ -94,7 +96,7 @@ def preflight(root_dir: Path, names: list[str]) -> tuple[list[PlannedRun], list[
     plans:list[PlannedRun] = []
     for target in names:
         try:
-            plans.append(plan_target(root_dir, target, agd_commit, harness_commit))
+            plans.append(plan_target(root_dir, target, agd_repo_path, agd_commit, harness_commit))
         except (ValidationError, ValueError, OSError, tomllib.TOMLDecodeError) as e:
             errors.append(f"{target}: {e}")
     
