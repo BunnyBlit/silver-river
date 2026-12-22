@@ -1,6 +1,7 @@
 """ Run a suite of benchmarks for AGD streaming"""
 import argparse
 import sys
+from silver_river.suite.launch import launch
 from silver_river.suite.cleanup import cleanup
 from silver_river.suite.preflight import PreflightError, preflight
 from silver_river.suite.smoke import smoke
@@ -46,6 +47,26 @@ def cmd_cleanup(args) -> None:
         sys.exit(2)
     sys.exit(result)
 
+def cmd_launch(args) -> None:
+    try:
+        state = launch(args.root, args.targets)
+    except PreflightError as e:
+        print("Errors found:")
+        for error in e.errors:
+            print(f"{error}")
+        if e.warnings:
+            print("Warning!")
+            for warning in e.warnings:
+                print(f"{warning}")
+        sys.exit(2)
+    except Exception as e:
+        print(f"{type(e).__name__}: {e}") 
+        print("run: silver-river-suite cleanup <suite_id>")
+        sys.exit(2)
+    
+    print(f"launched {state.suite_id}, check back in ~35 mins")
+    sys.exit(0)
+
 def build_cli() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Script for running a Brawler AGD streaming benchmark suite")
     command = p.add_subparsers(dest="command", required=True, help="subcommands")
@@ -65,6 +86,11 @@ def build_cli() -> argparse.ArgumentParser:
     run_cleanup.add_argument("--yes", action="store_true", help="automatically agree to all prompts")
     run_cleanup.add_argument("suite_id", nargs="?", help="teardown a suite by the given id")
     run_cleanup.set_defaults(func=cmd_cleanup)
+
+    run_launch=command.add_parser("launch", help="run a benchmarking suite")
+    run_launch.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
+    run_launch.add_argument("targets", nargs="+", help="targets to benchmark (names of files in targets/)")
+    run_launch.set_defaults(func=cmd_launch)
 
     return p
 

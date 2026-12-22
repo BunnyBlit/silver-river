@@ -2,9 +2,12 @@
 # script to install docker via the apt repository
 set -euo pipefail
 
+# wait until we're good to go
+cloud-init status --wait || [ $? -eq 2 ]
+
 # update apt, install curl & certs
-sudo apt update
-sudo apt-get install ca-certificates curl -y
+sudo apt update -o DPkg::Lock::Timeout=300
+sudo apt-get install ca-certificates curl -y -o DPkg::Lock::Timeout=300
 
 # setup keyrings, download docker's GPG key
 sudo install -m 0755 -d /etc/apt/keyrings
@@ -21,9 +24,9 @@ Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
 EOF
 
-sudo apt update
+sudo apt update -o DPkg::Lock::Timeout=300
 
 # install latest
-sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
+sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y -o DPkg::Lock::Timeout=300
 
 docker compose version
