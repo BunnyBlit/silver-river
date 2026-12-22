@@ -79,6 +79,6 @@ def write_env(box:Box, plan:PlannedRun) -> None:
     )
 
 def start_bench(box:Box, target:str) -> None:
-    inner = f"scripts/box/bench.sh {shlex.quote(target)} bench > bench.log 2>&1; echo $? > bench.exit"
-    cmd = f"cd /root/silver-river && nohup sh -c {shlex.quote(inner)}  < /dev/null > /dev/null 2>&1 &"
+    inner = f"cd /root/silver-river && scripts/box/bench.sh {shlex.quote(target)} bench > bench.log 2>&1; echo $? > bench.exit"
+    cmd = f"nohup sh -c {shlex.quote(inner)} < /dev/null > /dev/null 2>&1 &"
     box.ssh(cmd)
