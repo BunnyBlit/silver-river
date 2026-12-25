@@ -15,51 +15,54 @@ def collect(root:Path, suite_id:str | None = None, keep:bool = False) -> int:
     by_id = {d.id: d for d in alive}
 
     still_alive = []
-    for box in state.boxes:
-        droplet = by_id.get(box.box.droplet_id)
+    bad_runs = [] # collected and destroyed, but the run itself failed or left no results
+    for launched in state.boxes:
+        droplet = by_id.get(launched.box.droplet_id)
         if not droplet:
-            print(f"{box.box.droplet_id} isn't alive")
+            print(f"{launched.target} isn't alive")
             print(f"Can't collect stats from it")
             continue
         try:
-            exited = bench_status(box.box)
+            exited = bench_status(launched.box)
             if exited is None:
-                print(f"{box.target} is still running")
-                still_alive.append(box)
+                print(f"{launched.target} is still running")
+                still_alive.append(launched)
                 continue
             if exited > 0:
-                print(f"{box.target} did not exit cleanly, see {state.suite_id}_{box.target}_bench.log")
+                print(f"{launched.target} did not exit cleanly, see {state.suite_id}_{launched.target}_bench.log")
+                bad_runs.append(launched)
             
             #pulling down benchmark results
-            box.box.rsync_from("/root/silver-river/benchmark_results/", root / "benchmark_results")
-            box.box.rsync_from("/root/silver-river/bench.log", root / "benchmark_results" / f"{state.suite_id}_{box.target}_bench.log")
+            launched.box.rsync_from("/root/silver-river/benchmark_results/", root / "benchmark_results")
+            launched.box.rsync_from("/root/silver-river/bench.log", root / "benchmark_results" / f"{state.suite_id}_{launched.target}_bench.log")
 
-            names = box.box.ssh("cd /root/silver-river/benchmark_results && ls *.json 2>/dev/null || true").split()
+            names = launched.box.ssh("cd /root/silver-river/benchmark_results && ls *.json 2>/dev/null || true").split()
             if not names:
-                print(f"No results seen for {box.target}")
+                print(f"No results seen for {launched.target}, see {state.suite_id}_{launched.target}_bench.log")
+                if launched not in bad_runs:
+                    bad_runs.append(launched)
 
             for file in [(root / "benchmark_results" / name) for name in names]:
                 with open(file, "r") as f:
                     raw = json.load(f)
-                    print(raw["metadata"]["outcome"])
-                    # filter down our alive list to just the droplet we just pulled info from
+                    print(f"{launched.target}: {file.name} -> {raw["metadata"]["outcome"]} {raw["metadata"]["failed_checks"]}")
     
             if not keep:
                 alive = destroy_and_verify([droplet])
                 still_alive.extend(alive)
 
         except CalledProcessError as e:
-            print(f"leaving {box.target} up, unable to rsync")
+            print(f"leaving {launched.target} up, unable to rsync")
             print(f"{e}")
-            still_alive.append(box)
+            still_alive.append(launched)
             continue
         except SshError as e:
-            print(f"leaving {box.target} up, unable to ssh to it")
+            print(f"leaving {launched.target} up, unable to ssh to it")
             print(f"{e}")
-            still_alive.append(box)
+            still_alive.append(launched)
             continue
 
-    return 0 if not still_alive else 1
+    return 0 if not still_alive and not bad_runs else 1
     
         
 
