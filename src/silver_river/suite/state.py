@@ -16,6 +16,7 @@ def new_suite_id() -> str:
 class LaunchedBox(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target: str #name of the target .env file
+    label: str #from the plan
     box: Box # the box we launched
     agd_commit: str
     harness_commit: str #what was shipped

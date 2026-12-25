@@ -1,6 +1,7 @@
 """ Run a suite of benchmarks for AGD streaming"""
 import argparse
 import sys
+from silver_river.suite.collect import collect
 from silver_river.suite.launch import launch
 from silver_river.suite.cleanup import cleanup
 from silver_river.suite.preflight import PreflightError, preflight
@@ -67,6 +68,13 @@ def cmd_launch(args) -> None:
     print(f"launched {state.suite_id}, check back in ~35 mins")
     sys.exit(0)
 
+def cmd_collect(args):
+    try:
+        sys.exit(collect(args.root, args.suite_id, args.keep))
+    except Exception as e:
+        print(f"{type(e).__name__}: {e}")
+        sys.exit(2) 
+
 def build_cli() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Script for running a Brawler AGD streaming benchmark suite")
     command = p.add_subparsers(dest="command", required=True, help="subcommands")
@@ -91,6 +99,12 @@ def build_cli() -> argparse.ArgumentParser:
     run_launch.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
     run_launch.add_argument("targets", nargs="+", help="targets to benchmark (names of files in targets/)")
     run_launch.set_defaults(func=cmd_launch)
+
+    run_collect=command.add_parser("collect", help="collect stats from the benchmark suite")
+    run_collect.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
+    run_collect.add_argument("--keep", action="store_true", help="don't destroy collected boxes")
+    run_collect.add_argument("suite_id", nargs="?", help="collect stats from this suite")
+    run_collect.set_defaults(func=cmd_collect)
 
     return p
 

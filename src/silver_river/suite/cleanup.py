@@ -1,5 +1,5 @@
 from pathlib import Path
-from silver_river.suite.digitalocean import Droplet, destroy_all, list_tagged
+from silver_river.suite.digitalocean import Droplet, destroy_all, destroy_and_verify, list_tagged
 from silver_river.suite.state import load_state
 
 def cleanup(root:Path, suite_id:str | None, all_flag:bool=False, skip:bool=False) -> int:
@@ -18,28 +18,32 @@ def cleanup(root:Path, suite_id:str | None, all_flag:bool=False, skip:bool=False
         print("Nothing to clean up")
         return 0
     
-    confirmed = prompt_and_destroy(to_destroy, skip)
-    if confirmed:
-        wanted = {d.id for d in to_destroy}
-        remaining = [d for d in list_tagged("silver-river") if d.id in wanted]
-        if remaining:
-            print("... still alive, delete these manually:")
+    if not confirm_destroy(to_destroy, skip):
+        print("Aborted, nothing destroyed")
+        return 0
+    
+    remaining = destroy_and_verify(to_destroy)
+    if remaining:
+        print("still alive, delete these manually:")
         for d in remaining:
             print(f"doctl compute droplet delete {d.id} --force")
-        return len(remaining)
-
-    print("Aborted, nothing destroyed")
+        return 1
+    
+    print("done")
     return 0
 
-def prompt_and_destroy(droplets:list[Droplet], skip:bool=False) -> bool:
+    
+
+def confirm_destroy(droplets:list[Droplet], skip:bool=False) -> bool:
+    if skip:
+        return True
+
     print("Will Destroy:")
     for droplet in droplets:
         print(f"{droplet.name}\t{droplet.id}")
     
-    if skip or confirm(f"destroy these {len(droplets)} droplets?"):
-        destroy_all(droplets)
+    if confirm(f"destroy these {len(droplets)} droplets?"):
         return True
-
     return False
     
 

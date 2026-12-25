@@ -92,5 +92,12 @@ def destroy_all(droplets: list[Droplet]) -> list[Droplet]:
             failed.append(droplet)
         
     return failed
+
+def destroy_and_verify(droplets: list[Droplet]) -> list[Droplet]:
+    wanted = {d.id for d in droplets}
+    destroy_all(droplets)
+    remaining = [d for d in list_tagged("silver-river") if d.id in wanted]
+    
+    return remaining
         
 

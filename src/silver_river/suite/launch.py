@@ -50,6 +50,7 @@ def create_box(root:Path, state:SuiteState, plan:PlannedRun) -> LaunchedBox:
             known_hosts=suite_path / f"{box_name}.known_hosts")
     return LaunchedBox(
         target=plan.name,
+        label=plan.settings.label,
         box=box,
         agd_commit=plan.agd_commit,
         harness_commit=plan.harness_commit,
