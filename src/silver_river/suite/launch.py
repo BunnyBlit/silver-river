@@ -6,17 +6,17 @@ import shlex
 from silver_river.suite.box import Box
 from silver_river.suite.digitalocean import create_droplet
 from silver_river.suite.preflight import PlannedRun, preflight, run
-from silver_river.suite.state import LaunchedBox, SuiteState, new_suite_id, save_state, suite_dir
+from silver_river.suite.state import LaunchedBox, SuiteState, save_state, suite_dir
 from pathlib import Path
 
-def launch(root:Path, targets: list[str]) -> SuiteState:
+def launch(root:Path, targets: list[str], suite_id:str) -> SuiteState:
     plans, warnings = preflight(root, targets)
     if warnings:
         for warning in warnings:
             print(warning)
-    suite_id = new_suite_id()
     suite_tag = f"sr-{suite_id}"
     state = SuiteState(suite_id=suite_id, suite_tag=suite_tag, boxes=[])
+    save_state(root, state)
     print(f"starting suite {suite_id} ...", flush=True)
     for plan in plans:
         print(f"creating a remote box for {plan.name}", flush=True)

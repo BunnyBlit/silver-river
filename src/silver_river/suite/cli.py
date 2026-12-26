@@ -8,6 +8,8 @@ from silver_river.suite.preflight import PreflightError, preflight
 from silver_river.suite.smoke import smoke
 from pathlib import Path
 
+from silver_river.suite.state import new_suite_id
+
 def cmd_check(args) -> None:
     try:
         plans, warnings = preflight(args.root, args.targets)
@@ -49,8 +51,9 @@ def cmd_cleanup(args) -> None:
     sys.exit(result)
 
 def cmd_launch(args) -> None:
+    suite_id = new_suite_id()
     try:
-        state = launch(args.root, args.targets)
+        state = launch(args.root, args.targets, suite_id)
     except PreflightError as e:
         print("Errors found:")
         for error in e.errors:
@@ -62,7 +65,7 @@ def cmd_launch(args) -> None:
         sys.exit(2)
     except Exception as e:
         print(f"{type(e).__name__}: {e}") 
-        print("run: silver-river-suite cleanup <suite_id>")
+        print(f"run: silver-river-suite cleanup {suite_id}")
         sys.exit(2)
     
     print(f"launched {state.suite_id}, check back in ~35 mins")
