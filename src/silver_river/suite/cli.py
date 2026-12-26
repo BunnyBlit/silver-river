@@ -18,7 +18,7 @@ def cmd_check(args) -> None:
             print(f"{plan.name}")
             print(f"\t{plan.settings.label}")
             print(f"\t{plan.settings.role}")
-            print(f"\t{plan.deploy.size}")
+            print(f"\t{plan.deploy.model_dump_json()}")
             print(f"\t{plan.settings.duration}") 
 
         if warnings:
@@ -93,7 +93,7 @@ def build_cli() -> argparse.ArgumentParser:
 
     run_cleanup = command.add_parser("cleanup", help="teardown remote machines")
     run_cleanup.add_argument("--root", type=Path, default=Path.cwd(), help="root directory where the targets/ folder lives")
-    run_cleanup.add_argument("--all", action="store_true", help="destroy all droplets that are currently live")
+    run_cleanup.add_argument("--all", action="store_true", help="destroy all machines that are currently live")
     run_cleanup.add_argument("--yes", action="store_true", help="automatically agree to all prompts")
     run_cleanup.add_argument("suite_id", nargs="?", help="teardown a suite by the given id")
     run_cleanup.set_defaults(func=cmd_cleanup)

@@ -2,7 +2,8 @@
 from pathlib import Path
 import tempfile
 from silver_river.suite.box import Box
-from silver_river.suite.digitalocean import DoctlError, create_droplet, destroy_all, list_tagged
+from silver_river.suite.cloud import create_machine
+from silver_river.suite.digitalocean import DoctlError, destroy_all, list_tagged
 from silver_river.suite.preflight import load_deploy
 from silver_river.suite.state import new_suite_id
 
@@ -14,13 +15,13 @@ def smoke(root: Path, targets: list[str]) -> None:
     for target in targets:
         name = f"sr-{target}-{suite_id}"
         deploy = load_deploy(root, target)
-        droplet = None
+        machine = None
         try:
             print(f"Target: {name}", flush=True)
             print("creating...", flush=True)
-            droplet = create_droplet(name, deploy, ["silver-river", suite_tag])
+            machine = create_machine(name, deploy, suite_id=suite_id)
             (root / ".suite").mkdir(exist_ok=True) # make sure the .suite dir was created for holding onto known_hosts
-            box = Box(droplet_id=droplet.id, ip=droplet.ip, ssh_key=deploy.ssh_key,
+            box = Box(machine_id=machine.id, ip=machine.ip, ssh_key=deploy.ssh_key,
                     known_hosts=root / ".suite" / f"{name}.known_hosts")
             print("waiting for ssh...", flush=True)
             box.wait_for_ssh()
@@ -51,10 +52,10 @@ def smoke(root: Path, targets: list[str]) -> None:
             try:
                 tagged = list_tagged(suite_tag)
             except DoctlError as e:
-                print(f"unable to get a droplet list for {suite_tag}", flush=True)
+                print(f"unable to get a machine list for {suite_tag}", flush=True)
                 print(f"{e}", flush=True)
             ids = {d.id for d in tagged}
-            pending = tagged + ([droplet] if droplet and droplet.id not in ids else [])
+            pending = tagged + ([machine] if machine and machine.id not in ids else [])
             failed = destroy_all(pending)
             if failed:
                  print(f"Was unable to completely destroy {", ".join([str(d.id) for d in failed])}")

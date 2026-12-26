@@ -10,7 +10,7 @@ class SshError(RuntimeError):
     """
 
 class Box(BaseModel):
-    droplet_id: int
+    machine_id: int
     ip: str
     ssh_key: Path
     known_hosts: Path

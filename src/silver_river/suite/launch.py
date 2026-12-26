@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import secrets
 import shlex
 from silver_river.suite.box import Box
-from silver_river.suite.digitalocean import create_droplet
+from silver_river.suite.cloud import create_machine
 from silver_river.suite.preflight import PlannedRun, preflight, run
 from silver_river.suite.state import LaunchedBox, SuiteState, save_state, suite_dir
 from pathlib import Path
@@ -42,11 +42,11 @@ def create_box(root:Path, state:SuiteState, plan:PlannedRun) -> LaunchedBox:
     """Create a box on a cloud platform to run the benchmark on"""
 
     box_name = f"sr-{plan.name}-{state.suite_id}"
-    droplet = create_droplet(box_name, plan.deploy, ["silver-river", state.suite_tag])
+    machine = create_machine(box_name, plan.deploy, suite_id=state.suite_id)
     (root / ".suite").mkdir(exist_ok=True) # make sure the .suite dir was created for holding onto known_hosts
     suite_path = suite_dir(root, state.suite_id)
     suite_path.mkdir(exist_ok=True, parents=True)
-    box = Box(droplet_id=droplet.id, ip=droplet.ip, ssh_key=plan.deploy.ssh_key,
+    box = Box(machine_id=machine.id, ip=machine.ip, ssh_key=plan.deploy.ssh_key,
             known_hosts=suite_path / f"{box_name}.known_hosts")
     return LaunchedBox(
         target=plan.name,

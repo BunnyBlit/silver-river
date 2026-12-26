@@ -3,16 +3,17 @@ import shutil
 import subprocess
 import tomllib
 from dotenv import dotenv_values
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from silver_river.settings import BenchSettings, load_settings
-from silver_river.suite.deploy import DigitalOceanDeploy
+from silver_river.suite.deploy import Deploy
 
 
 WORKLOAD_FIELDS = ("godot_env", "duration", "interval", "fps", "width", "height", "godot_rendering_driver", "godot_warmup", "obs_warmup")
+DEPLOY = TypeAdapter(Deploy)
 
 class PlannedRun(BaseModel):
     name: str
-    deploy: DigitalOceanDeploy
+    deploy: Deploy
     settings: BenchSettings
     agd_repo: Path
     agd_commit: str
@@ -58,9 +59,9 @@ def plan_target(root_dir: Path, name: str, agd_repo: Path, agd_commit: str, harn
         harness_commit=harness_commit
     )
 
-def load_deploy(root_dir: Path, name: str) -> DigitalOceanDeploy:
+def load_deploy(root_dir: Path, name: str) -> Deploy:
     with open(root_dir / "targets" / f"{name}.toml", "rb") as f:
-        return DigitalOceanDeploy.model_validate(tomllib.load(f))
+        return DEPLOY.validate_python(tomllib.load(f))
 
 def preflight(root_dir: Path, names: list[str]) -> tuple[list[PlannedRun], list[str]]:
     warnings = []

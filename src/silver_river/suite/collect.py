@@ -17,8 +17,8 @@ def collect(root:Path, suite_id:str | None = None, keep:bool = False) -> int:
     still_alive = []
     bad_runs = [] # collected and destroyed, but the run itself failed or left no results
     for launched in state.boxes:
-        droplet = by_id.get(launched.box.droplet_id)
-        if not droplet:
+        machine = by_id.get(launched.box.machine_id)
+        if not machine:
             print(f"{launched.target} isn't alive")
             print(f"Can't collect stats from it")
             continue
@@ -48,7 +48,7 @@ def collect(root:Path, suite_id:str | None = None, keep:bool = False) -> int:
                     print(f"{launched.target}: {file.name} -> {raw["metadata"]["outcome"]} {raw["metadata"]["failed_checks"]}")
     
             if not keep:
-                alive = destroy_and_verify([droplet])
+                alive = destroy_and_verify([machine])
                 still_alive.extend(alive)
 
         except CalledProcessError as e:

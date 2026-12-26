@@ -1,13 +1,14 @@
 from pathlib import Path
-from silver_river.suite.digitalocean import Droplet, destroy_all, destroy_and_verify, list_tagged
+from silver_river.suite.digitalocean import destroy_and_verify, list_tagged
 from silver_river.suite.state import load_state
+from silver_river.suite.cloud import Machine
 
 def cleanup(root:Path, suite_id:str | None, all_flag:bool=False, skip:bool=False) -> int:
     live = list_tagged("silver-river")
     to_destroy = live
     if not all_flag:
         state = load_state(root, suite_id)
-        ids_in_state = {i.box.droplet_id for i in state.boxes}
+        ids_in_state = {i.box.machine_id for i in state.boxes}
         to_destroy = [d for d in to_destroy if d.id in ids_in_state]
         filter_ids = {d.id for d in to_destroy}
         tagged = list_tagged(state.suite_tag)
@@ -34,15 +35,15 @@ def cleanup(root:Path, suite_id:str | None, all_flag:bool=False, skip:bool=False
 
     
 
-def confirm_destroy(droplets:list[Droplet], skip:bool=False) -> bool:
+def confirm_destroy(machines:list[Machine], skip:bool=False) -> bool:
     if skip:
         return True
 
     print("Will Destroy:")
-    for droplet in droplets:
-        print(f"{droplet.name}\t{droplet.id}")
+    for machine in machines:
+        print(f"{machine.name}\t{machine.id}")
     
-    if confirm(f"destroy these {len(droplets)} droplets?"):
+    if confirm(f"destroy these {len(machines)} machines?"):
         return True
     return False
     
